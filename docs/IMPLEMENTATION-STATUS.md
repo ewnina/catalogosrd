@@ -30,11 +30,11 @@ Rama `p01-foundation`: existe el esqueleto de P01-01 (workspace Rust y app Next.
 | P01-03..07 | TODO | — |
 
 Salvedades de P01-02:
-- **Pendiente del usuario:** `.env.example` quedó con `POSTGRES_USER=pg_init_admin`, nombre que Postgres rechaza (los roles no pueden empezar por `pg_`). Debe ser `init_admin`; las reglas del entorno me impiden editar `.env.*`. El archivo no está versionado todavía. Hasta corregirlo, `docker compose up` con ese valor falla. El script de humo ya usa `init_admin`.
+- `.env.example` tenía un superusuario de init con nombre inválido (`pg_` reservado); el usuario lo corrigió a `init_admin` (2026-12-28). Verificado de forma funcional, sin leer el archivo (reglas sobre `.env`): `docker compose config -q` OK y `docker compose up -d --wait postgres redis` con el `.env` generado por el usuario con `scripts/init-env.sh` deja ambos servicios healthy.
 - Imágenes fijadas: `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `axllent/mailpit:v1.35.1` (Mailpit está definido en compose pero no fue ejercitado por el smoke).
 - Almacenamiento S3 de desarrollo **diferido a P03-04** (no se usa antes y la imagen no está elegida); desvío respecto al texto de P01-02.
 - `sqlx-cli` no pudo compilarse (fallo de build scripts en `cargo install`); no es necesario porque las migraciones corren con el binario `migrator` (sqlx 0.9.1). `cargo-audit` 0.23.0 y `cargo-deny` 0.22.3 instalados; falta `deny.toml` (P01-06).
-- `scripts/init-env.sh` (genera `.env` local con contraseñas aleatorias) está escrito pero **no ejecutado** por el asistente (reglas sobre `.env`) ni probado; lo ejecuta el usuario.
+- `scripts/init-env.sh` lo ejecutó el usuario (no el asistente, por las reglas sobre `.env`); su resultado sirvió para el arranque descrito arriba.
 - Tablas de infraestructura creadas: outbox_events, job_attempts, processed_events, idempotency_records, platform_audit_logs. `webhook_routes` se crea en P06 (depende de conexiones). Sin FK a `tenants` hasta P02.
 - El rol `audit_writer` de docs/04 no se crea todavía (P02).
 
