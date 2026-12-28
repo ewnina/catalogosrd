@@ -7,7 +7,8 @@ Estados: TODO / DOING / BLOCKED / VERIFIED. Valores pendientes: UNKNOWN. Feature
 | Fase | Estado | Última actualización | Nota |
 |---|---|---|---|
 | P00 Descubrimiento | DOING | 2026-12-28 | Paquete documental revisado; entorno parcialmente verificado |
-| P01–P10 | TODO | — | No iniciadas; dependen del gate de P00 |
+| P01 | TODO (preparada) | 2026-12-28 | `docs/P01-READINESS.md`: DoR NO cumplida (gate P00 abierto); toolchain verificado; sin código |
+| P02–P10 | TODO | — | No iniciadas; dependen del gate de P00 |
 
 No existe código de aplicación en el repositorio (solo documentación).
 
@@ -32,7 +33,7 @@ No existe código de aplicación en el repositorio (solo documentación).
 | psql | NO instalado |
 | gh (GitHub CLI) | NO instalado |
 
-Pendiente: psql y gh siguen sin instalar (no bloquean P01; gh solo si se autoriza repo remoto). Node 24 debe validarse contra el requisito de Next.js 16 en P01 antes de fijar la versión.
+Pendiente: psql y gh siguen sin instalar (no bloquean P01; gh solo si se autoriza repo remoto). Verificado 2026-12-28: Next.js 16.5.3 exige node >=20.9.0 (`npm view next@16 engines`), por lo que Node 24.15.0 cumple. Rust usa toolchain gnu (gcc de MSYS2); no hay MSVC. Faltan cargo-audit, cargo-deny y sqlx-cli. Detalle en `docs/P01-READINESS.md`.
 
 ## Decisiones bloqueantes (D01–D13)
 Todas sin propietario ni fecha asignados. Estado según `docs/00-DECISIONS.md`.
