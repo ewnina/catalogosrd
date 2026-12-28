@@ -7,22 +7,22 @@ Estados: TODO / DOING / BLOCKED / VERIFIED. Valores pendientes: UNKNOWN. Feature
 | Fase | Estado | Última actualización | Nota |
 |---|---|---|---|
 | P00 Descubrimiento | DOING | 2026-12-28 | Paquete documental revisado; entorno parcialmente verificado |
-| P01 | DOING | 2026-12-28 | Iniciada por instrucción del usuario con el gate de P00 abierto (DoR no cumplida, ver `docs/P01-READINESS.md`). P01-01..05 hechas (ver abajo); P01-06..07 TODO |
+| P01 Foundation | DOING | 2026-12-28 | Iniciada por instrucción del usuario con el gate de P00 abierto (DoR no cumplida, ver `docs/P01-READINESS.md`). P01-01..06 VERIFIED (local; P01-06 también CI según el usuario, Railway sin validar); P01-07 DOING (guía y `reset-dev.sh` escritos, flujo completo sin recorrer). Todo el código está en `main`; las ramas de trabajo se eliminaron. Gate sin declarar cerrado |
 | P02–P10 | TODO | — | No iniciadas; dependen del gate de P00 |
 
-Rama `p01-foundation`: existe el esqueleto de P01-01 (workspace Rust y app Next.js, sin lógica de negocio).
+Estado del repositorio: `main` contiene P00 y P01 (PR #1, PR #2 y commits posteriores subidos directo a `main`). Sin protección de rama. Las ramas `p00-discovery` y `p01-foundation` se eliminaron tras comprobar que estaban contenidas en `main`.
 
 ## P00 — Tareas
 | ID | Estado | Evidencia / bloqueo |
 |---|---|---|
 | P00-01 Entidad, marca, dominio, firmante | BLOCKED | Requiere respuesta del responsable de producto (D01) |
 | P00-02 Revisión D01–D13 | DOING | Tabla de decisiones abajo; propietarios y fechas UNKNOWN |
-| P00-03 Backlog FR-01–15, MVP congelado | DOING | Borrador en `docs/BACKLOG.md` (2026-12-28); falta aprobación del MVP por producto; issues no creados (sin repo remoto); cotizaciones de proveedores TODO |
-| P00-04 Repo remoto, protección de rama, herramientas | DOING | Ver verificación de entorno; repo remoto no creado (requiere autorización) |
+| P00-03 Backlog FR-01–15, MVP congelado | DOING | Borrador en `docs/BACKLOG.md` (2026-12-28); falta aprobación del MVP por producto; issues no creados; cotizaciones de proveedores TODO |
+| P00-04 Repo remoto, protección de rama, herramientas | DOING | Ver verificación de entorno; repo remoto `ewnina/catalogosrd` existe (ramas fusionadas en `main`); **sin protección de rama** ni `gh` instalado; herramientas: ver verificación de entorno |
 | P00-05 Status, ADR log, datasets ficticios, retención | DOING | Borradores creados 2026-12-28, sin aprobar y sin código: `docs/adr/` (ADR-01/02 Accepted, resto Proposed), `docs/DATASETS-FICTICIOS.md`, `docs/RETENTION-POLICY.md` (plazos legales UNKNOWN hasta D09), `docs/RELEASE-CHECKLIST.md` (plantilla, ningún check marcado). Falta revisión de producto |
 | P00-06 Diagramas, threat model, criterios de piloto | DOING | Borradores 2026-12-28, sin revisar por personas: `docs/FLOWS.md` (3 diagramas + 9 hallazgos UX de documento), `docs/THREAT-MODEL.md` v0.1 (30 amenazas, ninguna verificada), `docs/PILOT-CRITERIA.md` (umbrales propuestos). Falta revisión UX/seguridad humana y definir negocios piloto |
 
-## P01 — Tareas (rama `p01-foundation`)
+## P01 — Tareas
 | ID | Estado | Evidencia (2026-12-28, comandos ejecutados) |
 |---|---|---|
 | P01-01 Monorepo, versiones fijadas, lockfiles | VERIFIED (local) | Backend: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (2 tests), `cargo build --workspace --locked` y ejecución del binario `api`: exit 0. Web: `npm ci` limpio, `lint`, `typecheck`, `test` (1 test), `build`: exit 0. CI aún no ejecutada (el remoto `origin` existe desde el clon; el workflow llegó en P01-06) |
