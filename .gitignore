@@ -1,0 +1,27 @@
+# Rust
+target/
+**/*.rs.bk
+# Node
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+# Env y secretos (solo se versiona .env.example)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+# Datos y artefactos locales
+*.dump
+*.sql.gz
+.sqlx/tmp/
+# Editor / SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

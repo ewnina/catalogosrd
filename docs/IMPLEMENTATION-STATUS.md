@@ -7,10 +7,10 @@ Estados: TODO / DOING / BLOCKED / VERIFIED. Valores pendientes: UNKNOWN. Feature
 | Fase | Estado | Última actualización | Nota |
 |---|---|---|---|
 | P00 Descubrimiento | DOING | 2026-12-28 | Paquete documental revisado; entorno parcialmente verificado |
-| P01 | TODO (preparada) | 2026-12-28 | `docs/P01-READINESS.md`: DoR NO cumplida (gate P00 abierto); toolchain verificado; sin código |
+| P01 | DOING | 2026-12-28 | Iniciada por instrucción del usuario con el gate de P00 abierto (DoR no cumplida, ver `docs/P01-READINESS.md`). P01-01 hecha (ver abajo); P01-02..07 TODO |
 | P02–P10 | TODO | — | No iniciadas; dependen del gate de P00 |
 
-No existe código de aplicación en el repositorio (solo documentación).
+Rama `p01-foundation`: existe el esqueleto de P01-01 (workspace Rust y app Next.js, sin lógica de negocio).
 
 ## P00 — Tareas
 | ID | Estado | Evidencia / bloqueo |
@@ -21,6 +21,21 @@ No existe código de aplicación en el repositorio (solo documentación).
 | P00-04 Repo remoto, protección de rama, herramientas | DOING | Ver verificación de entorno; repo remoto no creado (requiere autorización) |
 | P00-05 Status, ADR log, datasets ficticios, retención | DOING | Borradores creados 2026-12-28, sin aprobar y sin código: `docs/adr/` (ADR-01/02 Accepted, resto Proposed), `docs/DATASETS-FICTICIOS.md`, `docs/RETENTION-POLICY.md` (plazos legales UNKNOWN hasta D09), `docs/RELEASE-CHECKLIST.md` (plantilla, ningún check marcado). Falta revisión de producto |
 | P00-06 Diagramas, threat model, criterios de piloto | DOING | Borradores 2026-12-28, sin revisar por personas: `docs/FLOWS.md` (3 diagramas + 9 hallazgos UX de documento), `docs/THREAT-MODEL.md` v0.1 (30 amenazas, ninguna verificada), `docs/PILOT-CRITERIA.md` (umbrales propuestos). Falta revisión UX/seguridad humana y definir negocios piloto |
+
+## P01 — Tareas (rama `p01-foundation`)
+| ID | Estado | Evidencia (2026-12-28, comandos ejecutados) |
+|---|---|---|
+| P01-01 Monorepo, versiones fijadas, lockfiles | VERIFIED (local) | Backend: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (2 tests), `cargo build --workspace --locked` y ejecución del binario `api`: exit 0. Web: `npm ci` limpio, `lint`, `typecheck`, `test` (1 test), `build`: exit 0. CI aún no ejecutada (sin remoto) |
+| P01-02..07 | TODO | — |
+
+Versiones fijadas: Rust 1.101.0 (`rust-toolchain.toml`, edition 2024, resolver 3); Node 24 (`.nvmrc`, `engines >=24 <25`); Next.js 16.5.3, React 19.3.1, TypeScript 6.0.3 (eslint-config-next exige TS <6.1), Vitest 5.1.2, ESLint 9.39.5 exacto. Cargo.lock y package-lock.json versionados.
+
+Notas P01-01:
+- En esta máquina el host de rustup por defecto es MSVC, sin linker. Se usa `rustup override set 1.101.0-x86_64-pc-windows-gnu` en `apps/backend` (configuración local de rustup, no versionada). Se auto-instaló también el toolchain `1.101.0-x86_64-pc-windows-msvc` al leer el archivo de toolchain; sin uso.
+- ESLint 9.39.5 aparece como deprecado por npm. ESLint 10 corre, pero los plugins de `eslint-config-next` declaran peer hasta v9; se mantiene 9 hasta que Next lo soporte. Riesgo abierto.
+- Lints del workspace: `unsafe_code = forbid`, `unwrap_used`/`expect_used = deny`.
+- Las dependencias entre crates se añadirán cuando se usen (cargo avisa de dependencias sin usar).
+- `test:e2e` (Playwright) se define en P01-04; `cargo audit/deny` en P01-06.
 
 ## Verificación de entorno (2026-12-28, Windows 11, comandos ejecutados)
 | Herramienta | Resultado |
