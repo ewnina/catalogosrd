@@ -1,1 +1,8 @@
-//! Adaptadores (SQLx, Redis, R2, proveedores). Se implementan desde P01-02/P01-03.
+//! Infraestructura compartida por API y worker: outbox durable (PostgreSQL) y utilidades de Redis.
+//! PostgreSQL es la fuente de verdad; Redis es descartable y nunca decide dinero, stock ni jobs críticos.
+
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod db;
+pub mod outbox;
+pub mod redisx;

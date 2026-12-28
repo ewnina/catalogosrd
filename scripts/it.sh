@@ -17,9 +17,10 @@ DC="docker compose"
 FAIL=0; PASS=0
 ok()  { PASS=$((PASS+1)); echo "  PASS  $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL  $1"; }
-LOG="$(mktemp)"; WEBLOG="$(mktemp)"; API_PID=""; WEB_PID=""
+LOG="$(mktemp)"; WEBLOG="$(mktemp)"; API_PID=""; WEB_PID=""; WORKER_PID=""
 cleanup() {
   [ -n "$WEB_PID" ] && kill "$WEB_PID" >/dev/null 2>&1
+  [ -n "$WORKER_PID" ] && kill "$WORKER_PID" >/dev/null 2>&1
   [ -n "$API_PID" ] && kill "$API_PID" >/dev/null 2>&1
   $DC down -v --remove-orphans >/dev/null 2>&1; rm -f "$LOG" "$WEBLOG"
 }
@@ -69,6 +70,18 @@ export TEST_REDIS_URL="redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT}"
 echo "== Pruebas de integración (cargo test -- --ignored)"
 ( cd apps/backend && cargo test -q -p api --test integration -- --ignored 2>&1 | grep -E "^test |test result|panicked" )
 [ "${PIPESTATUS[0]}" -eq 0 ] && ok "integration.rs" || bad "integration.rs"
+
+export TEST_WORKER_DATABASE_URL="postgres://app_worker:${APP_WORKER_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
+
+echo "== Outbox, lease y job de prueba (AT-25) con PostgreSQL real"
+( cd apps/backend && cargo test -q -p infrastructure --test outbox -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
+[ "${PIPESTATUS[0]}" -eq 0 ] && ok "infrastructure/tests/outbox.rs" || bad "infrastructure/tests/outbox.rs"
+( cd apps/backend && cargo test -q -p worker --test shutdown -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
+[ "${PIPESTATUS[0]}" -eq 0 ] && ok "worker/tests/shutdown.rs (cierre ordenado del bucle)" || bad "worker/tests/shutdown.rs"
+
+echo "== Redis real: caché y rate limit"
+( cd apps/backend && cargo test -q -p infrastructure --test redis -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
+[ "${PIPESTATUS[0]}" -eq 0 ] && ok "infrastructure/tests/redis.rs" || bad "infrastructure/tests/redis.rs"
 
 echo "== Binario real"
 ( cd apps/backend && cargo build -q -p api ) || { bad "no compila el binario"; exit 1; }
@@ -132,6 +145,58 @@ kill "$API_PID" >/dev/null 2>&1; API_PID=""; sleep 1
 r=$(wprobe healthz/upstream); case "$r" in 503*'"upstream":"fail"'*) ok "API detenida => web /healthz/upstream 503";; *) bad "upstream con API caída: $r";; esac
 r=$(wprobe healthz); case "$r" in 200*) ok "API detenida => web /healthz sigue 200";; *) bad "web live con API caída: $r";; esac
 r=$(wprobe api/v1/lo-que-sea); case "$r" in 404*) ok "BFF responde 404 (no depende de la API para rutas no listadas)";; *) bad "BFF con API caída: $r";; esac
+
+# 7) Binario del worker (P01-05)
+echo "== Binario del worker"
+( cd apps/backend && cargo build -q -p worker ) || { bad "no compila el worker"; exit 1; }
+WBIN=apps/backend/target/debug/worker; [ -e "$WBIN.exe" ] && WBIN="$WBIN.exe"
+WLOG="$(mktemp)"
+psql_as() { # usuario clave sql
+  $DC exec -T -e PGPASSWORD="$2" postgres psql -U "$1" -d "$POSTGRES_DB" -tAc "$3" 2>/dev/null | tr -d '\r'
+}
+start_worker() { # [flag test jobs]
+  env -i PATH="$PATH" APP_ENV=local LOG_FORMAT=json POLL_INTERVAL_MS=100 WORKER_ENABLE_TEST_JOBS="$1" \
+    DATABASE_URL="$TEST_WORKER_DATABASE_URL" "$WBIN" >>"$WLOG" 2>&1 &
+  WORKER_PID=$!
+}
+wait_state() { # idempotency_key estado_esperado
+  local s=""; for _ in $(seq 1 40); do
+    s=$(psql_as init_admin "$POSTGRES_PASSWORD" "SELECT state FROM outbox_events WHERE idempotency_key='$1'")
+    [ "$s" = "$2" ] && break; sleep 0.5; done; echo "$s"
+}
+
+out=$(env -i PATH="$PATH" DATABASE_URL="$TEST_PRIVILEGED_DATABASE_URL" "$WBIN" 2>&1); code=$?
+[ $code -ne 0 ] && echo "$out" | grep -q "rol privilegiado" && ok "worker rechaza rol privilegiado (exit $code)" || bad "worker arrancó con rol privilegiado"
+echo "$out" | grep -qF "$POSTGRES_PASSWORD" && bad "el error del worker filtró la contraseña" || ok "el error de config del worker no filtra contraseñas"
+out=$(env -i PATH="$PATH" "$WBIN" 2>&1); code=$?
+[ $code -ne 0 ] && echo "$out" | grep -q "falta DATABASE_URL" && ok "worker falla sin variables obligatorias (exit $code)" || bad "worker arrancó sin configuración"
+out=$(env -i PATH="$PATH" APP_ENV=prod WORKER_ENABLE_TEST_JOBS=true DATABASE_URL="$TEST_WORKER_DATABASE_URL" "$WBIN" 2>&1); code=$?
+[ $code -ne 0 ] && echo "$out" | grep -q "no se permite con APP_ENV=prod" && ok "jobs de prueba prohibidos con APP_ENV=prod" || bad "worker aceptó test jobs en prod"
+
+# Encolado con el rol de runtime (solo INSERT)
+psql_as app_runtime "$APP_RUNTIME_PASSWORD" "INSERT INTO outbox_events (event_type, idempotency_key) VALUES ('test.noop','it-ok-1'), ('test.noop','it-transient-1')" >/dev/null
+psql_as app_runtime "$APP_RUNTIME_PASSWORD" "UPDATE outbox_events SET payload='{\"mode\":\"transient\"}' WHERE idempotency_key='it-transient-1'" >/dev/null
+r=$(psql_as app_runtime "$APP_RUNTIME_PASSWORD" "SELECT 1 FROM outbox_events LIMIT 1")
+[ -z "$r" ] && ok "app_runtime no puede leer ni actualizar el outbox" || bad "app_runtime leyó el outbox"
+# (el UPDATE anterior debe haber sido rechazado: el payload sigue siendo {}); fijamos el modo con el dueño
+psql_as init_admin "$POSTGRES_PASSWORD" "UPDATE outbox_events SET payload='{\"mode\":\"transient\"}' WHERE idempotency_key='it-transient-1'" >/dev/null
+
+# Sin la bandera de jobs de prueba nada se procesa (nada se ejecuta en vivo)
+start_worker false; sleep 2
+s=$(psql_as init_admin "$POSTGRES_PASSWORD" "SELECT state FROM outbox_events WHERE idempotency_key='it-ok-1'")
+[ "$s" = "PENDING" ] && ok "worker sin bandera de jobs de prueba no procesa eventos" || bad "worker procesó sin bandera: $s"
+kill "$WORKER_PID" >/dev/null 2>&1; wait "$WORKER_PID" 2>/dev/null; WORKER_PID=""
+
+start_worker true
+s=$(wait_state it-ok-1 DONE); [ "$s" = "DONE" ] && ok "worker real procesa test.noop => DONE" || bad "test.noop no llegó a DONE: $s"
+s=$(wait_state it-transient-1 RETRY); [ "$s" = "RETRY" ] && ok "fallo transitorio => RETRY con backoff" || bad "transitorio no quedó en RETRY: $s"
+n=$(psql_as init_admin "$POSTGRES_PASSWORD" "SELECT count(*) FROM processed_events p JOIN outbox_events e ON e.id=p.event_id WHERE e.idempotency_key='it-ok-1'")
+[ "$n" = "1" ] && ok "deduplicación durable registrada en processed_events" || bad "processed_events: $n"
+kill "$WORKER_PID" >/dev/null 2>&1; wait "$WORKER_PID" 2>/dev/null; WORKER_PID=""
+leak=0; for s in "$APP_WORKER_PASSWORD" "$APP_RUNTIME_PASSWORD" "$POSTGRES_PASSWORD" "$REDIS_PASSWORD"; do grep -qF "$s" "$WLOG" && leak=1; done
+[ $leak -eq 0 ] && ok "los logs del worker no contienen contraseñas" || bad "los logs del worker filtraron una contraseña"
+grep -q '"worker_id"' "$WLOG" && ok "logs JSON del worker con worker_id" || bad "logs del worker sin worker_id"
+rm -f "$WLOG"
 
 echo; echo "RESULTADO: $PASS pasaron, $FAIL fallaron"
 [ "$FAIL" -eq 0 ]
