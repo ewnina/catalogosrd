@@ -11,3 +11,5 @@ workspace = true
 
 [dependencies]
 application = { path = "../application" }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "macros"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros"] }

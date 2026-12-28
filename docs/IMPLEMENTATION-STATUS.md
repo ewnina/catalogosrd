@@ -26,7 +26,17 @@ Rama `p01-foundation`: existe el esqueleto de P01-01 (workspace Rust y app Next.
 | ID | Estado | Evidencia (2026-12-28, comandos ejecutados) |
 |---|---|---|
 | P01-01 Monorepo, versiones fijadas, lockfiles | VERIFIED (local) | Backend: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (2 tests), `cargo build --workspace --locked` y ejecución del binario `api`: exit 0. Web: `npm ci` limpio, `lint`, `typecheck`, `test` (1 test), `build`: exit 0. CI aún no ejecutada (sin remoto) |
-| P01-02..07 | TODO | — |
+| P01-02 Compose, roles DB, migración de infraestructura | VERIFIED (local, con salvedades) | `scripts/db-smoke.sh` sobre Postgres 17.12 y Redis 8.12.2 desechables (proyecto compose `catalogosrd-smoke`, volumen propio, contraseñas aleatorias en memoria): **32 pasaron, 0 fallaron**. Cubre: migración desde BD vacía e idempotente (`migrator`), 4 roles sin superuser/BYPASSRLS/createrole/createdb, sin DDL para runtime/worker/bootstrap, outbox (claim `SKIP LOCKED`, lease consistente), auditoría solo-añadir (incluso para el propietario), RLS en `idempotency_records` (sin contexto = 0 filas, WITH CHECK, contexto local a la transacción), Redis con NOAUTH y TTL, ningún puerto fuera de 127.0.0.1. También `cargo fmt/clippy -D warnings/test/build --locked`: exit 0; `cargo audit` sobre 176 crates sin hallazgos |
+| P01-03..07 | TODO | — |
+
+Salvedades de P01-02:
+- **Pendiente del usuario:** `.env.example` quedó con `POSTGRES_USER=pg_init_admin`, nombre que Postgres rechaza (los roles no pueden empezar por `pg_`). Debe ser `init_admin`; las reglas del entorno me impiden editar `.env.*`. El archivo no está versionado todavía. Hasta corregirlo, `docker compose up` con ese valor falla. El script de humo ya usa `init_admin`.
+- Imágenes fijadas: `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `axllent/mailpit:v1.35.1` (Mailpit está definido en compose pero no fue ejercitado por el smoke).
+- Almacenamiento S3 de desarrollo **diferido a P03-04** (no se usa antes y la imagen no está elegida); desvío respecto al texto de P01-02.
+- `sqlx-cli` no pudo compilarse (fallo de build scripts en `cargo install`); no es necesario porque las migraciones corren con el binario `migrator` (sqlx 0.9.1). `cargo-audit` 0.23.0 y `cargo-deny` 0.22.3 instalados; falta `deny.toml` (P01-06).
+- `scripts/init-env.sh` (genera `.env` local con contraseñas aleatorias) está escrito pero **no ejecutado** por el asistente (reglas sobre `.env`) ni probado; lo ejecuta el usuario.
+- Tablas de infraestructura creadas: outbox_events, job_attempts, processed_events, idempotency_records, platform_audit_logs. `webhook_routes` se crea en P06 (depende de conexiones). Sin FK a `tenants` hasta P02.
+- El rol `audit_writer` de docs/04 no se crea todavía (P02).
 
 Versiones fijadas: Rust 1.101.0 (`rust-toolchain.toml`, edition 2024, resolver 3); Node 24 (`.nvmrc`, `engines >=24 <25`); Next.js 16.5.3, React 19.3.1, TypeScript 6.0.3 (eslint-config-next exige TS <6.1), Vitest 5.1.2, ESLint 9.39.5 exacto. Cargo.lock y package-lock.json versionados.
 
