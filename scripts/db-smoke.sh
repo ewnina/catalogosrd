@@ -37,9 +37,10 @@ ok "postgres y redis healthy"
 
 echo "== Migraciones (db_migrator) desde BD vacía"
 export MIGRATION_DATABASE_URL="postgres://db_migrator:${DB_MIGRATOR_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
-( cd apps/backend && cargo run -q -p migrator ) && ok "migrator aplica 0001" || bad "migrator falló"
+( cd apps/backend && cargo run -q -p migrator ) && ok "migrator aplica todas las migraciones" || bad "migrator falló"
 second=$( cd apps/backend && cargo run -q -p migrator 2>&1 )
-echo "$second" | grep -q "aplicadas antes: 1, ahora: 1" && ok "segunda ejecución idempotente" || bad "segunda ejecución no idempotente: $second"
+# Idempotente: no aplica nada nuevo (antes == ahora) y hay al menos una migración; no depende de cuántas existan.
+echo "$second" | grep -Eq "aplicadas antes: ([1-9][0-9]*), ahora: \1([^0-9]|$)" && ok "segunda ejecución idempotente" || bad "segunda ejecución no idempotente: $second"
 
 echo "== Roles: sin superusuario ni BYPASSRLS"
 bad_roles=$(psql_as init_admin "$POSTGRES_PASSWORD" "SELECT string_agg(rolname, ',') FROM pg_roles WHERE rolname IN ('db_migrator','app_runtime','app_worker','restricted_bootstrap') AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)")
