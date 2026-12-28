@@ -25,3 +25,5 @@ next-env.d.ts
 .vscode/
 .DS_Store
 Thumbs.db
+# Informes de escaneo (P01-06)
+scan-out/

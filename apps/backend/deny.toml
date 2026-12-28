@@ -1,0 +1,48 @@
+# cargo-deny (P01-06). Fuentes y licencias explícitas: añadir una excepción requiere decisión documentada
+# (ADR o nota en docs/IMPLEMENTATION-STATUS.md con fecha y responsable), nunca un allow silencioso.
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+# Sin excepciones. Si una advertencia no tiene parche, ignorarla exige id + motivo + fecha de revisión:
+# ignore = [{ id = "RUSTSEC-XXXX-XXXX", reason = "…", }]
+ignore = []
+
+[licenses]
+version = 2
+# Permisivas verificadas con `cargo deny list` el 2026-12-28. Sin copyleft fuerte (GPL/AGPL) ni "sin licencia".
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+# Los crates del workspace son `publish = false` y UNLICENSED (código propietario).
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# La API no debe enlazar OpenSSL: TLS es rustls (menos superficie y build reproducible).
+deny = [
+    { name = "openssl" },
+    { name = "openssl-sys" },
+    { name = "native-tls" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

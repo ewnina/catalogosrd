@@ -21,3 +21,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+[profile.release]
+# Binarios más pequeños y sin rutas de la máquina de build embebidas en símbolos.
+strip = "symbols"

@@ -1,0 +1,8 @@
+# Solo el código del backend entra al contexto; nunca .env, target ni el resto del repo.
+*
+!apps/backend/
+apps/backend/target
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

@@ -10,6 +10,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Salida autocontenida para la imagen Docker (P01-06): solo las dependencias que se usan.
+  output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {
