@@ -120,13 +120,9 @@ docker logs dk-worker 2>&1 | grep -q "worker detenido" && ok "worker registró e
 stop_timed dk-api; secs=$STOP_SECS
 [ "$STOP_CODE" = "0" ] && [ "$secs" -lt 10 ] && ok "API: docker stop => exit 0 en ${secs}s (no SIGKILL)" || bad "API: exit $STOP_CODE en ${secs}s"
 stop_timed dk-web; secs=$STOP_SECS
-# Salvedad conocida: el server.js standalone de Next no maneja SIGTERM; Node termina al instante (143) sin
-# drenar peticiones en curso. Se exige que termine rápido (sin colgarse ni SIGKILL=137), no que sea ordenado.
-case "$STOP_CODE" in
-  0)   ok "web: docker stop => exit 0 en ${secs}s" ;;
-  143) [ "$secs" -lt 10 ] && ok "web: termina al instante con SIGTERM (143, en ${secs}s) SIN drenar peticiones en curso [salvedad]" || bad "web tardó ${secs}s en terminar" ;;
-  *)   bad "web: exit $STOP_CODE en ${secs}s" ;;
-esac
+# serve.mjs (envoltorio) drena peticiones en curso y sale con 0; 143 o 137 serían regresión.
+[ "$STOP_CODE" = "0" ] && [ "$secs" -lt 10 ] && ok "web: docker stop => exit 0 en ${secs}s (drenado, no SIGKILL)" || bad "web: exit $STOP_CODE en ${secs}s"
+docker logs dk-web 2>&1 | grep -q "web detenido" && ok "web registró el cierre ordenado" || bad "web sin log de cierre"
 
 echo "== Logs sin secretos"
 leak=0; for c in dk-api dk-worker dk-web; do
