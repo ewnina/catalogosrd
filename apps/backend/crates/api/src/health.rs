@@ -1,21 +1,61 @@
 //! `/health/live` (sin dependencias) y `/health/ready` (BD obligatoria; Redis degrada).
 //! Las respuestas no revelan detalles de error: solo "ok" o "fail" por dependencia.
+//! Son endpoints de red interna: el BFF no los expone al navegador.
 
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde::Serialize;
 use std::time::Duration;
 use tokio::time::timeout;
+use utoipa::ToSchema;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
-pub async fn live() -> Json<serde_json::Value> {
-    Json(json!({ "status": "ok" }))
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LiveResponse {
+    /// Siempre `ok` si el proceso responde.
+    pub status: &'static str,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReadyChecks {
+    /// `ok` o `fail`. Falla también si el rol de conexión es superusuario o BYPASSRLS.
+    pub database: &'static str,
+    /// `ok` o `fail`. Un fallo degrada el servicio pero no lo marca como no listo.
+    pub redis: &'static str,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReadyResponse {
+    /// `ready`, `degraded` (Redis caído) o `not_ready` (BD no disponible).
+    pub status: &'static str,
+    pub checks: ReadyChecks,
+}
+
+/// Liveness: el proceso está vivo. No consulta dependencias.
+#[utoipa::path(
+    get,
+    path = "/health/live",
+    tag = "health",
+    responses((status = 200, description = "Proceso vivo", body = LiveResponse))
+)]
+pub async fn live() -> Json<LiveResponse> {
+    Json(LiveResponse { status: "ok" })
+}
+
+/// Readiness: la BD debe responder con un rol sin privilegios; Redis degrada.
+#[utoipa::path(
+    get,
+    path = "/health/ready",
+    tag = "health",
+    responses(
+        (status = 200, description = "Listo o degradado", body = ReadyResponse),
+        (status = 503, description = "No listo: BD no disponible o rol privilegiado", body = ReadyResponse)
+    )
+)]
 pub async fn ready(State(state): State<AppState>) -> Response {
     let (db_ok, redis_ok) = tokio::join!(check_db(&state), check_redis(&state));
 
@@ -27,10 +67,13 @@ pub async fn ready(State(state): State<AppState>) -> Response {
     let label = |ok: bool| if ok { "ok" } else { "fail" };
     (
         code,
-        Json(json!({
-            "status": status,
-            "checks": { "database": label(db_ok), "redis": label(redis_ok) },
-        })),
+        Json(ReadyResponse {
+            status,
+            checks: ReadyChecks {
+                database: label(db_ok),
+                redis: label(redis_ok),
+            },
+        }),
     )
         .into_response()
 }

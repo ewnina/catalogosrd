@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import "./globals.css";
 
 export const metadata = {
-  title: "Catalog Platform",
+  title: { default: "Catalog Platform", template: "%s · Catalog Platform" },
+  description: "Catálogos digitales para tu negocio.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

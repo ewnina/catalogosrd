@@ -8,15 +8,20 @@ use serde::Serialize;
 /// Base provisional de los `type`; el dominio real depende de D01.
 const PROBLEM_BASE: &str = "https://example.invalid/problems";
 
-#[derive(Debug, Serialize)]
-struct Problem {
+/// Cuerpo de error RFC 9457 (`application/problem+json`).
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct Problem {
+    /// URI que identifica el tipo de problema.
     #[serde(rename = "type")]
-    kind: String,
-    title: &'static str,
-    status: u16,
-    code: &'static str,
+    #[schema(rename = "type")]
+    pub kind: String,
+    pub title: &'static str,
+    pub status: u16,
+    /// Código estable para el cliente, p. ej. `NOT_FOUND`.
+    pub code: &'static str,
+    /// Identificador del request (también en la cabecera `x-request-id`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    request_id: Option<String>,
+    pub request_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]

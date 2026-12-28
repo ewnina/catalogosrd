@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@catalog/api-client": [
+        "../../packages/api-client/src/index.ts"
       ]
     }
   },

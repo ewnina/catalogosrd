@@ -1,0 +1,156 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Catalog Platform API",
+    "description": "Contrato base de P01. Los endpoints de negocio llegan desde P02.",
+    "license": {
+      "name": "UNLICENSED",
+      "identifier": "UNLICENSED"
+    },
+    "version": "0.0.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness: el proceso está vivo. No consulta dependencias.",
+        "operationId": "live",
+        "responses": {
+          "200": {
+            "description": "Proceso vivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness: la BD debe responder con un rol sin privilegios; Redis degrada.",
+        "operationId": "ready",
+        "responses": {
+          "200": {
+            "description": "Listo o degradado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No listo: BD no disponible o rol privilegiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LiveResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Siempre `ok` si el proceso responde."
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Cuerpo de error RFC 9457 (`application/problem+json`).",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código estable para el cliente, p. ej. `NOT_FOUND`."
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador del request (también en la cabecera `x-request-id`)."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "URI que identifica el tipo de problema."
+          }
+        }
+      },
+      "ReadyChecks": {
+        "type": "object",
+        "required": [
+          "database",
+          "redis"
+        ],
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "`ok` o `fail`. Falla también si el rol de conexión es superusuario o BYPASSRLS."
+          },
+          "redis": {
+            "type": "string",
+            "description": "`ok` o `fail`. Un fallo degrada el servicio pero no lo marca como no listo."
+          }
+        }
+      },
+      "ReadyResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadyChecks"
+          },
+          "status": {
+            "type": "string",
+            "description": "`ready`, `degraded` (Redis caído) o `not_ready` (BD no disponible)."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Salud del servicio (solo red interna)"
+    }
+  ]
+}
