@@ -1,0 +1,10 @@
+*
+!apps/web/
+!packages/api-client/src/
+apps/web/node_modules
+apps/web/.next
+apps/web/*.tsbuildinfo
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

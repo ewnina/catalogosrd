@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/application",
+    "crates/infrastructure",
+    "crates/api",
+    "crates/worker",
+    "crates/migrator",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.101"
+publish = false
+license = "UNLICENSED"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+# Binarios más pequeños y sin rutas de la máquina de build embebidas en símbolos.
+strip = "symbols"

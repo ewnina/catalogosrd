@@ -1,0 +1,22 @@
+[package]
+name = "worker"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+infrastructure = { version = "0.0.0", path = "../infrastructure" }
+serde_json = "1.0.157"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+uuid = { version = "1.30.0", features = ["v4"] }
+
+[dev-dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "json"] }

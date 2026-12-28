@@ -1,0 +1,127 @@
+# CI de PR (P01-06). Solo lectura del repo; sin secretos de despliegue; sin tokens para forks.
+# Las acciones se fijan por SHA (el comentario indica la versión). Este workflow AÚN NO SE HA EJECUTADO
+# (no hay repositorio remoto): ver docs/IMPLEMENTATION-STATUS.md. No hay jobs de deploy en P01.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_AUDIT_VERSION: "0.23.0"
+  CARGO_DENY_VERSION: "0.22.3"
+
+jobs:
+  backend:
+    name: Rust (fmt, clippy, tests, audit, deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-toolchain.toml fija 1.101.0; rustup lo instala en la primera invocación.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+      - run: cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+      - run: cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked
+      - run: cargo audit
+      - run: cargo deny check
+
+  web:
+    name: Web (lint, typecheck, test, build, audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev
+
+  integration:
+    name: Integración (PostgreSQL y Redis reales, contrato OpenAPI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: rustup show active-toolchain || (cd apps/backend && rustup toolchain install)
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm ci
+        working-directory: packages/api-client
+      # OpenAPI generado desde Rust y cliente TS: falla si hay diferencias sin commitear.
+      - run: bash scripts/gen-api-client.sh --check
+      # BD vacía -> migraciones, roles sin privilegios, RLS, outbox (Postgres/Redis desechables en Docker).
+      - run: bash scripts/db-smoke.sh
+      # API + worker + web reales, AT-01 y AT-25. Incluye SIGTERM real en Linux no cubierto aquí: ver job images.
+      - run: bash scripts/it.sh
+
+  images:
+    name: Imágenes (build, smoke endurecido, trivy, SBOM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Construye api/worker/migrator/web, los ejecuta como no root con FS de solo lectura y comprueba
+      # migraciones, health, worker y cierre ordenado con SIGTERM.
+      - run: bash scripts/docker-smoke.sh
+      - run: bash scripts/scan.sh smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: scan-reports
+          path: |
+            scan-out/sbom-*.cdx.json
+            scan-out/trivy-*.txt
+            scan-out/gitleaks.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  secrets:
+    name: Escaneo de secretos (historial completo)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --no-banner
