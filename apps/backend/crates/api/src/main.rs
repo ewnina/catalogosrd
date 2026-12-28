@@ -27,6 +27,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         AppState {
             db: db.clone(),
             redis,
+            worker_required: config.worker_required,
         },
         HttpSettings {
             request_timeout: config.request_timeout,

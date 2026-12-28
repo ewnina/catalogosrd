@@ -63,10 +63,15 @@ export interface components {
             database: string;
             /** @description `ok` o `fail`. Un fallo degrada el servicio pero no lo marca como no listo. */
             redis: string;
+            /**
+             * @description `ok` (hay al menos un worker con latido reciente), `none` (ninguno) o `unknown` (no se pudo consultar).
+             *     Solo afecta al estado general si `WORKER_HEARTBEAT_REQUIRED=true`, y entonces degrada (nunca `not_ready`).
+             */
+            worker: string;
         };
         ReadyResponse: {
             checks: components["schemas"]["ReadyChecks"];
-            /** @description `ready`, `degraded` (Redis caído) o `not_ready` (BD no disponible). */
+            /** @description `ready`, `degraded` (Redis caído o, si es obligatorio, sin worker vivo) o `not_ready` (BD no disponible). */
             status: string;
         };
     };

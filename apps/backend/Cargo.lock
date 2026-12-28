@@ -24,6 +24,7 @@ dependencies = [
  "application",
  "axum",
  "http-body-util",
+ "infrastructure",
  "redis",
  "serde",
  "serde_json",

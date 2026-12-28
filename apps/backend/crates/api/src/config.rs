@@ -65,6 +65,7 @@ pub struct Config {
     pub request_timeout: Duration,
     pub body_limit_bytes: usize,
     pub shutdown_grace: Duration,
+    pub worker_required: bool,
     pub log_level: String,
     pub log_format: LogFormat,
 }
@@ -142,6 +143,15 @@ impl Config {
             }
         };
 
+        let worker_required = match get("WORKER_HEARTBEAT_REQUIRED").as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            Some(_) => {
+                errors.push("WORKER_HEARTBEAT_REQUIRED debe ser true o false".into());
+                false
+            }
+        };
+
         let cfg = Config {
             app_env,
             bind_addr: SocketAddr::new(host, port),
@@ -172,6 +182,7 @@ impl Config {
                 120,
                 &mut errors,
             )),
+            worker_required,
             log_level: get("LOG_LEVEL").unwrap_or_else(|| "info".into()),
             log_format,
         };
@@ -286,6 +297,17 @@ mod tests {
                 .to_string();
             assert!(err.contains("rol privilegiado"), "{user}");
         }
+    }
+
+    #[test]
+    fn worker_heartbeat_requirement_is_off_by_default_and_strict() {
+        assert!(!cfg(&OK).unwrap().worker_required);
+        let mut v = OK.to_vec();
+        v.push(("WORKER_HEARTBEAT_REQUIRED", "true"));
+        assert!(cfg(&v).unwrap().worker_required);
+        let mut v = OK.to_vec();
+        v.push(("WORKER_HEARTBEAT_REQUIRED", "1"));
+        assert_eq!(cfg(&v).unwrap_err().0.len(), 1);
     }
 
     #[test]

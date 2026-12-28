@@ -66,18 +66,23 @@ export MIGRATION_DATABASE_URL="postgres://db_migrator:${DB_MIGRATOR_PASSWORD}@12
 export TEST_DATABASE_URL="postgres://app_runtime:${APP_RUNTIME_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
 export TEST_PRIVILEGED_DATABASE_URL="postgres://init_admin:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
 export TEST_REDIS_URL="redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT}"
+export TEST_WORKER_DATABASE_URL="postgres://app_worker:${APP_WORKER_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
 
 echo "== Pruebas de integración (cargo test -- --ignored)"
 ( cd apps/backend && cargo test -q -p api --test integration -- --ignored 2>&1 | grep -E "^test |test result|panicked" )
 [ "${PIPESTATUS[0]}" -eq 0 ] && ok "integration.rs" || bad "integration.rs"
 
-export TEST_WORKER_DATABASE_URL="postgres://app_worker:${APP_WORKER_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT}/${POSTGRES_DB}"
 
 echo "== Outbox, lease y job de prueba (AT-25) con PostgreSQL real"
 ( cd apps/backend && cargo test -q -p infrastructure --test outbox -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
 [ "${PIPESTATUS[0]}" -eq 0 ] && ok "infrastructure/tests/outbox.rs" || bad "infrastructure/tests/outbox.rs"
 ( cd apps/backend && cargo test -q -p worker --test shutdown -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
 [ "${PIPESTATUS[0]}" -eq 0 ] && ok "worker/tests/shutdown.rs (cierre ordenado del bucle)" || bad "worker/tests/shutdown.rs"
+
+( cd apps/backend && cargo test -q -p infrastructure --test heartbeat -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
+[ "${PIPESTATUS[0]}" -eq 0 ] && ok "infrastructure/tests/heartbeat.rs (latido, privilegios, CHECKs)" || bad "infrastructure/tests/heartbeat.rs"
+( cd apps/backend && cargo test -q -p api --test integration -- --ignored worker 2>&1 | grep -E -A2 "^test |test result|panicked" )
+[ "${PIPESTATUS[0]}" -eq 0 ] && ok "api/tests/integration.rs (/health/ready informa el worker)" || bad "api/tests/integration.rs (worker)"
 
 echo "== Redis real: caché y rate limit"
 ( cd apps/backend && cargo test -q -p infrastructure --test redis -- --ignored 2>&1 | grep -E -A2 "^test |test result|panicked" )
@@ -155,7 +160,7 @@ psql_as() { # usuario clave sql
   $DC exec -T -e PGPASSWORD="$2" postgres psql -U "$1" -d "$POSTGRES_DB" -tAc "$3" 2>/dev/null | tr -d '\r'
 }
 start_worker() { # [flag test jobs]
-  env -i PATH="$PATH" APP_ENV=local LOG_FORMAT=json POLL_INTERVAL_MS=100 WORKER_ENABLE_TEST_JOBS="$1" \
+  env -i PATH="$PATH" APP_ENV=local LOG_FORMAT=json POLL_INTERVAL_MS=100 HEARTBEAT_SECS=1 WORKER_ID=it-hb-e2e WORKER_ENABLE_TEST_JOBS="$1" \
     DATABASE_URL="$TEST_WORKER_DATABASE_URL" "$WBIN" >>"$WLOG" 2>&1 &
   WORKER_PID=$!
 }
@@ -192,7 +197,16 @@ s=$(wait_state it-ok-1 DONE); [ "$s" = "DONE" ] && ok "worker real procesa test.
 s=$(wait_state it-transient-1 RETRY); [ "$s" = "RETRY" ] && ok "fallo transitorio => RETRY con backoff" || bad "transitorio no quedó en RETRY: $s"
 n=$(psql_as init_admin "$POSTGRES_PASSWORD" "SELECT count(*) FROM processed_events p JOIN outbox_events e ON e.id=p.event_id WHERE e.idempotency_key='it-ok-1'")
 [ "$n" = "1" ] && ok "deduplicación durable registrada en processed_events" || bad "processed_events: $n"
+hb_recent() { psql_as init_admin "$POSTGRES_PASSWORD" "SELECT count(*) FROM worker_heartbeats WHERE worker_id='it-hb-e2e' AND last_seen > now() - interval '10 seconds'"; }
+n=0; for _ in $(seq 1 20); do n=$(hb_recent); [ "$n" = "1" ] && break; sleep 0.5; done
+[ "$n" = "1" ] && ok "worker real registra su latido en worker_heartbeats" || bad "sin latido reciente del worker: $n"
 kill "$WORKER_PID" >/dev/null 2>&1; wait "$WORKER_PID" 2>/dev/null; WORKER_PID=""
+if [ "$(uname -s)" = "Linux" ]; then
+  sleep 1; n=$(hb_recent)
+  [ "$n" = "0" ] && ok "SIGTERM: el worker marca su latido como detenido" || bad "el latido sigue vivo tras SIGTERM: $n"
+else
+  echo "        (omitido fuera de Linux: aquí 'kill' no es un cierre ordenado)"
+fi
 leak=0; for s in "$APP_WORKER_PASSWORD" "$APP_RUNTIME_PASSWORD" "$POSTGRES_PASSWORD" "$REDIS_PASSWORD"; do grep -qF "$s" "$WLOG" && leak=1; done
 [ $leak -eq 0 ] && ok "los logs del worker no contienen contraseñas" || bad "los logs del worker filtraron una contraseña"
 grep -q '"worker_id"' "$WLOG" && ok "logs JSON del worker con worker_id" || bad "logs del worker sin worker_id"

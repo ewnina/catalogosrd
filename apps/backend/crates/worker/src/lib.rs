@@ -41,3 +41,30 @@ pub async fn run<H: Handler>(
         }
     }
 }
+
+/// Latido en una tarea APARTE del bucle de eventos: un handler lento (hasta `HANDLER_TIMEOUT_SECS`) no debe
+/// hacer parecer muerto al worker. Un fallo de latido se registra y se reintenta; nunca detiene el worker.
+/// Al recibir el cierre marca el latido como detenido.
+pub async fn heartbeat_loop(
+    pool: &PgPool,
+    worker_id: &str,
+    version: &str,
+    every: Duration,
+    mut shutdown: watch::Receiver<bool>,
+) {
+    loop {
+        if let Err(error) = infrastructure::heartbeat::beat(pool, worker_id, version).await {
+            tracing::warn!(%error, "no se pudo registrar el latido del worker");
+        }
+        tokio::select! {
+            () = tokio::time::sleep(every) => {}
+            _ = shutdown.changed() => {}
+        }
+        if *shutdown.borrow() {
+            break;
+        }
+    }
+    if let Err(error) = infrastructure::heartbeat::retire(pool, worker_id).await {
+        tracing::warn!(%error, "no se pudo marcar el latido como detenido");
+    }
+}

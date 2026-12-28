@@ -17,12 +17,18 @@ Rust (toolchain fijado en `rust-toolchain.toml`), Node 24 + npm, Docker con Comp
 5. Web: `cd apps/web && npm ci && INTERNAL_API_URL=http://127.0.0.1:8080 npm run dev` (puerto 3000).
 6. Worker (opcional): `cd apps/backend && cargo run -p worker` (rol `app_worker`; `DATABASE_URL`, `REDIS_URL`). El job `test.noop`
    solo se registra con `WORKER_ENABLE_TEST_JOBS=true` y está prohibido con `APP_ENV=prod`.
+   El worker renueva su latido en `worker_heartbeats` cada `HEARTBEAT_SECS` (15 por defecto, máx. 30) desde una tarea aparte, y lo marca
+   como detenido al cerrar. Una fila por `WORKER_ID`: con ID generado (uno por arranque) la tabla crece; la poda de filas antiguas
+   (`DELETE ... WHERE last_seen < now() - interval '30 days'`) es tarea de operador con un rol que tenga DELETE, no del runtime.
 
 Los roles `postgres`/`init_admin`/`db_migrator` son rechazados por API y worker al arrancar; el rol de runtime no es superusuario ni `BYPASSRLS`.
 
 ## 3. Salud
 - `GET /health/live`: proceso vivo, sin dependencias.
-- `GET /health/ready`: comprueba PostgreSQL y Redis. Responde 503 (`not_ready`) si la BD falla o el rol es privilegiado; con Redis caído responde 200 `degraded`. Ejemplo sano: `{"status":"ready","checks":{"database":"ok","redis":"ok"}}`.
+- `GET /health/ready`: comprueba PostgreSQL y Redis. Responde 503 (`not_ready`) si la BD falla o el rol es privilegiado; con Redis caído responde 200 `degraded`.
+  `checks.worker` informa `ok` (algún worker con latido en los últimos 60 s), `none` o `unknown` (no se pudo consultar). Es solo
+  informativo: con `WORKER_HEARTBEAT_REQUIRED=true` en la API, `none`/`unknown` pasan el estado a `degraded` (nunca a 503).
+  En desarrollo sin worker déjalo en `false` (por defecto). Ejemplo sano: `{"status":"ready","checks":{"database":"ok","redis":"ok"}}`.
 - Web: `GET /healthz` (propio) y `GET /healthz/upstream` (comprueba la API).
 
 ## 4. Comandos de calidad

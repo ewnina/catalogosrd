@@ -4,5 +4,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod db;
+pub mod heartbeat;
 pub mod outbox;
 pub mod redisx;

@@ -116,7 +116,8 @@
         "type": "object",
         "required": [
           "database",
-          "redis"
+          "redis",
+          "worker"
         ],
         "properties": {
           "database": {
@@ -126,6 +127,10 @@
           "redis": {
             "type": "string",
             "description": "`ok` o `fail`. Un fallo degrada el servicio pero no lo marca como no listo."
+          },
+          "worker": {
+            "type": "string",
+            "description": "`ok` (hay al menos un worker con latido reciente), `none` (ninguno) o `unknown` (no se pudo consultar).\nSolo afecta al estado general si `WORKER_HEARTBEAT_REQUIRED=true`, y entonces degrada (nunca `not_ready`)."
           }
         }
       },
@@ -141,7 +146,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`ready`, `degraded` (Redis caído) o `not_ready` (BD no disponible)."
+            "description": "`ready`, `degraded` (Redis caído o, si es obligatorio, sin worker vivo) o `not_ready` (BD no disponible)."
           }
         }
       }

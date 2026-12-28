@@ -36,6 +36,8 @@ pub struct WorkerConfig {
     pub db_max_connections: u32,
     pub worker_id: String,
     pub poll_interval: Duration,
+    /// Cada cuánto se renueva el latido en BD (la API considera vivo un worker con latido en los últimos 60 s).
+    pub heartbeat_interval: Duration,
     pub lease: Duration,
     pub handler_timeout: Duration,
     pub max_attempts: i32,
@@ -140,6 +142,14 @@ impl WorkerConfig {
             db_max_connections: number(&get, "DB_MAX_CONNECTIONS", 5u32, 1, 50, &mut errors),
             worker_id,
             poll_interval: Duration::from_millis(poll_ms),
+            heartbeat_interval: Duration::from_secs(number(
+                &get,
+                "HEARTBEAT_SECS",
+                15u64,
+                1,
+                30,
+                &mut errors,
+            )),
             lease: Duration::from_secs(lease_secs),
             handler_timeout: Duration::from_secs(timeout_secs),
             max_attempts: number(&get, "MAX_ATTEMPTS", 5i32, 1, 20, &mut errors),
@@ -232,6 +242,17 @@ mod tests {
         assert!(c.handler_timeout < c.lease);
         assert!(c.worker_id.starts_with("worker-"));
         assert_eq!(c.max_attempts, 5);
+        assert_eq!(c.heartbeat_interval, Duration::from_secs(15));
+    }
+
+    #[test]
+    fn heartbeat_interval_is_bounded_so_two_misses_stay_inside_the_api_window() {
+        for bad in ["0", "31", "x"] {
+            let e = cfg(&[("DATABASE_URL", URL), ("HEARTBEAT_SECS", bad)]).unwrap_err();
+            assert!(e.to_string().contains("HEARTBEAT_SECS"), "{bad}");
+        }
+        let c = cfg(&[("DATABASE_URL", URL), ("HEARTBEAT_SECS", "30")]).unwrap();
+        assert_eq!(c.heartbeat_interval, Duration::from_secs(30));
     }
 
     #[test]

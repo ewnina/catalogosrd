@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 application = { path = "../application" }
+infrastructure = { version = "0.0.0", path = "../infrastructure" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "tracing"] }
 redis = { version = "1.8.6", default-features = false, features = ["tokio-comp"] }
 serde = { version = "1.0.230", features = ["derive"] }

@@ -81,7 +81,7 @@ $DC up -d --wait postgres redis >/dev/null 2>&1 && ok "postgres y redis healthy"
 out=$(docker run --rm "${HARDEN[@]}" -e MIGRATION_DATABASE_URL="postgres://db_migrator:${DB_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}" "catalogosrd/migrator:$TAG" 2>&1); code=$?
 [ $code -eq 0 ] && ok "migrador (imagen) aplica migraciones desde BD vacía" || { bad "migrador falló: $(echo "$out" | head -2)"; }
 out=$(docker run --rm "${HARDEN[@]}" -e MIGRATION_DATABASE_URL="postgres://db_migrator:${DB_MIGRATOR_PASSWORD}@postgres:5432/${POSTGRES_DB}" "catalogosrd/migrator:$TAG" 2>&1); code=$?
-[ $code -eq 0 ] && echo "$out" | grep -q "aplicadas antes: 2, ahora: 2" && ok "migrador idempotente (segunda ejecución sin cambios)" || bad "migrador no idempotente: $out"
+[ $code -eq 0 ] && echo "$out" | grep -Eq "aplicadas antes: ([1-9][0-9]*), ahora: \1([^0-9]|$)" && ok "migrador idempotente (segunda ejecución sin cambios)" || bad "migrador no idempotente: $out"
 
 DB_RT="postgres://app_runtime:${APP_RUNTIME_PASSWORD}@postgres:5432/${POSTGRES_DB}"
 DB_WK="postgres://app_worker:${APP_WORKER_PASSWORD}@postgres:5432/${POSTGRES_DB}"
@@ -98,7 +98,7 @@ r=$(wait_http $API_HOST_PORT health/ready '200*'); case "$r" in *'"status":"read
 r=$(http $API_HOST_PORT api/v1/nada); case "$r" in 404*) ok "API 404 como Problem Details";; *) bad "404: $r";; esac
 
 echo "== Worker (imagen)"
-docker run -d --name dk-worker "${HARDEN[@]}" --memory 128m -e APP_ENV=local -e LOG_FORMAT=json -e POLL_INTERVAL_MS=100 \
+docker run -d --name dk-worker "${HARDEN[@]}" --memory 128m -e APP_ENV=local -e LOG_FORMAT=json -e POLL_INTERVAL_MS=100 -e HEARTBEAT_SECS=1 -e WORKER_ID=dk-hb \
   -e WORKER_ENABLE_TEST_JOBS=true -e DATABASE_URL="$DB_WK" "catalogosrd/worker:$TAG" >/dev/null
 sleep 1
 psql_as app_runtime "$APP_RUNTIME_PASSWORD" "INSERT INTO outbox_events (event_type, idempotency_key) VALUES ('test.noop','dk-ok-1')" >/dev/null
@@ -114,7 +114,10 @@ h=""; for _ in $(seq 1 30); do h=$(docker inspect -f '{{.State.Health.Status}}' 
 [ "$h" = "healthy" ] && ok "HEALTHCHECK de la imagen web => healthy" || bad "HEALTHCHECK web: $h"
 
 echo "== Cierre ordenado con SIGTERM real (Linux)"
+hb_recent() { psql_as init_admin "$POSTGRES_PASSWORD" "SELECT count(*) FROM worker_heartbeats WHERE worker_id='dk-hb' AND last_seen > now() - interval '10 seconds'"; }
+[ "$(hb_recent)" = "1" ] && ok "worker (imagen) registra su latido" || bad "worker sin latido reciente"
 stop_timed dk-worker; secs=$STOP_SECS
+sleep 1; [ "$(hb_recent)" = "0" ] && ok "worker: SIGTERM real => latido marcado como detenido" || bad "el latido sigue vivo tras docker stop"
 [ "$STOP_CODE" = "0" ] && [ "$secs" -lt 10 ] && ok "worker: docker stop => exit 0 en ${secs}s (no SIGKILL)" || bad "worker: exit $STOP_CODE en ${secs}s"
 docker logs dk-worker 2>&1 | grep -q "worker detenido" && ok "worker registró el cierre ordenado" || bad "worker sin log de cierre"
 stop_timed dk-api; secs=$STOP_SECS

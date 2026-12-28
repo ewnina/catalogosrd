@@ -31,6 +31,7 @@ fn state(db_url: &str, redis_url: &str) -> AppState {
     AppState {
         db,
         redis: redis::Client::open(redis_url).unwrap(),
+        worker_required: false,
     }
 }
 
@@ -96,4 +97,44 @@ async fn database_down_is_not_ready() {
     .await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["status"], "not_ready");
+}
+
+#[tokio::test]
+#[ignore = "requiere servicios reales: scripts/it.sh"]
+async fn ready_reports_a_live_worker_and_required_workers_do_not_degrade_when_alive() {
+    let worker = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&var("TEST_WORKER_DATABASE_URL"))
+        .await
+        .unwrap();
+    let id = format!(
+        "it-api-{}",
+        &uuid::Uuid::new_v4().simple().to_string()[..10]
+    );
+    infrastructure::heartbeat::beat(&worker, &id, "t")
+        .await
+        .unwrap();
+
+    let (status, body) = ready(state(&var("TEST_DATABASE_URL"), &var("TEST_REDIS_URL"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["checks"]["worker"], "ok");
+
+    let mut required = state(&var("TEST_DATABASE_URL"), &var("TEST_REDIS_URL"));
+    required.worker_required = true;
+    let (status, body) = ready(required).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "ready");
+}
+
+#[tokio::test]
+#[ignore = "requiere servicios reales: scripts/it.sh"]
+async fn without_database_the_worker_check_is_unknown_and_never_flips_status() {
+    let mut s = state(
+        "postgres://app_runtime:x@127.0.0.1:1/none",
+        &var("TEST_REDIS_URL"),
+    );
+    s.worker_required = true;
+    let (status, body) = ready(s).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["checks"]["worker"], "unknown");
 }

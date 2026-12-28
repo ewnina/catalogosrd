@@ -25,7 +25,11 @@ fn dead_state() -> AppState {
         .connect_lazy("postgres://app_runtime:x@127.0.0.1:1/none")
         .unwrap();
     let redis = redis::Client::open("redis://127.0.0.1:1").unwrap();
-    AppState { db, redis }
+    AppState {
+        db,
+        redis,
+        worker_required: false,
+    }
 }
 
 async fn call(app: Router, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, Value) {

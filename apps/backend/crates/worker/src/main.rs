@@ -40,6 +40,11 @@ async fn start() -> Result<(), String> {
 
     tracing::info!(worker_id = %cfg.worker_id, test_jobs = cfg.enable_test_jobs, "worker iniciado");
     let runner = cfg.runner();
+    let beat = tokio::spawn({
+        let (pool, rx) = (pool.clone(), rx.clone());
+        let (id, every) = (cfg.worker_id.clone(), cfg.heartbeat_interval);
+        async move { worker::heartbeat_loop(&pool, &id, env!("CARGO_PKG_VERSION"), every, rx).await }
+    });
     if cfg.enable_test_jobs {
         let handler = TestJobs::default();
         let task = tokio::spawn({
@@ -63,6 +68,8 @@ async fn start() -> Result<(), String> {
         let mut closing = rx;
         let _ = closing.wait_for(|stop| *stop).await;
     }
+    // El latido termina marcando al worker como detenido; se le da un plazo corto y no bloquea el cierre.
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), beat).await;
     pool.close().await;
     tracing::info!("worker detenido");
     Ok(())
